@@ -57,7 +57,7 @@
     ".hot-note{color:#6f7f97;font-size:12px;}",
     ".hot-status-btn{appearance:none;width:100%;text-align:left;background:transparent;border:0;font:600 13px/1 'Geist',system-ui,sans-serif;padding:13px 14px;cursor:pointer;}",
     ".hot-status-btn:hover{background:rgba(255,255,255,.06);}",
-    ".hot-status-btn:after{content:' \25BE';opacity:.6;font-size:10px;}",
+    ".hot-status-btn:after{content:' ▾';opacity:.6;font-size:10px;}",
     ".hot-cell{position:relative;}",
     ".hot-menu{position:absolute;z-index:40;top:calc(100% - 4px);left:8px;min-width:190px;background:#0d151d;border:1px solid rgba(255,255,255,.16);border-radius:10px;box-shadow:0 12px 30px rgba(0,0,0,.55);padding:5px;}",
     ".hot-menu button{display:block;width:100%;text-align:left;appearance:none;background:transparent;border:0;color:#e8eefc;font:500 13px/1 'Geist',system-ui,sans-serif;padding:10px 11px;border-radius:7px;cursor:pointer;}",
