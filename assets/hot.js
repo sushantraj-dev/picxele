@@ -55,6 +55,13 @@
     ".hot-err{margin:0 0 14px;padding:11px 14px;border-radius:10px;background:rgba(255,107,107,.12);border:1px solid rgba(255,107,107,.4);color:#ffb3b3;font-size:13px;}",
     ".hot-foot{display:flex;gap:10px;align-items:center;margin-top:14px;flex-wrap:wrap;}",
     ".hot-note{color:#6f7f97;font-size:12px;}",
+    ".hot-status-btn{appearance:none;width:100%;text-align:left;background:transparent;border:0;font:600 13px/1 'Geist',system-ui,sans-serif;padding:13px 14px;cursor:pointer;}",
+    ".hot-status-btn:hover{background:rgba(255,255,255,.06);}",
+    ".hot-status-btn:after{content:' \25BE';opacity:.6;font-size:10px;}",
+    ".hot-cell{position:relative;}",
+    ".hot-menu{position:absolute;z-index:40;top:calc(100% - 4px);left:8px;min-width:190px;background:#0d151d;border:1px solid rgba(255,255,255,.16);border-radius:10px;box-shadow:0 12px 30px rgba(0,0,0,.55);padding:5px;}",
+    ".hot-menu button{display:block;width:100%;text-align:left;appearance:none;background:transparent;border:0;color:#e8eefc;font:500 13px/1 'Geist',system-ui,sans-serif;padding:10px 11px;border-radius:7px;cursor:pointer;}",
+    ".hot-menu button:hover{background:rgba(255,255,255,.1);}",
     "@media(max-width:820px){.hot-table thead{display:none;}.hot-table,.hot-table tbody,.hot-table tr,.hot-table td{display:block;width:100%;}.hot-table tr{border-bottom:1px solid rgba(255,255,255,.1);padding:6px 0;}.hot-table td{position:relative;padding-left:96px;}.hot-table td:before{content:attr(data-label);position:absolute;left:14px;top:14px;width:76px;font:600 10px/1 'Geist',sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#7f8fa8;}.hot-table input,.hot-table textarea,.hot-table select{padding:10px 14px 10px 0;}.hot-table td.hot-actions{padding-left:0;}.hot-table td.hot-actions:before{display:none;}#hot-root{padding:14px 12px 60px;}#px-tabs{padding:12px 12px 0;}}",
   ].join("\n");
 
@@ -269,27 +276,34 @@
         tr.appendChild(cellInput(r, "phone", "Phone", false));
         tr.appendChild(cellInput(r, "job_desc", "Job description", true));
 
-        var std = el("td", { "data-label": "Status" });
-        var sel = el("select", { "data-id": r.id, "data-field": "status", class: "hot-status-" + STATUSES.indexOf(r.status) });
-        STATUSES.forEach(function (s) {
-          var o = el("option", { value: s, text: s });
-          if (s === r.status) o.selected = true;
-          sel.appendChild(o);
+        var std = el("td", { "data-label": "Status", class: "hot-cell" });
+        var statusBtn = el("button", {
+          class: "hot-status-btn hot-status-" + STATUSES.indexOf(r.status),
+          title: "Change status",
+          text: r.status || DEFAULT_STATUS,
         });
-        sel.addEventListener("change", function () {
-          sel.className = "hot-status-" + STATUSES.indexOf(sel.value);
-          saveField(r.id, "status", sel.value);
-          var c2 = counts();
-          // re-render counters only
-          var chipsEl = document.querySelector(".hot-counters");
-          if (chipsEl) {
-            chipsEl.innerHTML = "";
-            [["total", c2.total], ["message sent", c2.s[0]], ["in conversation", c2.s[1]], ["call booked", c2.s[2]]].forEach(function (p) {
-              chipsEl.appendChild(el("span", { class: "hot-chip" }, [el("b", { text: String(p[1]) }), " " + p[0]]));
-            });
-          }
+        statusBtn.addEventListener("click", function (ev) {
+          ev.stopPropagation();
+          var open = std.querySelector(".hot-menu");
+          if (open) { open.remove(); return; }
+          document.querySelectorAll(".hot-menu").forEach(function (m) { m.remove(); });
+          var menu = el("div", { class: "hot-menu", role: "menu" });
+          STATUSES.forEach(function (s) {
+            menu.appendChild(el("button", {
+              role: "menuitem",
+              text: s,
+              onclick: function (e2) {
+                e2.stopPropagation();
+                r.status = s;
+                saveField(r.id, "status", s);
+                menu.remove();
+                render();
+              },
+            }));
+          });
+          std.appendChild(menu);
         });
-        std.appendChild(sel);
+        std.appendChild(statusBtn);
         tr.appendChild(std);
 
         var act = el("td", { class: "hot-actions" }, [
