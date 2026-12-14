@@ -294,7 +294,6 @@
               text: s,
               onclick: function (e2) {
                 e2.stopPropagation();
-                r.status = s;
                 saveField(r.id, "status", s);
                 menu.remove();
                 render();
