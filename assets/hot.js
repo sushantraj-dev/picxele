@@ -42,7 +42,7 @@
     ".hot-table td{padding:0;border-bottom:1px solid rgba(255,255,255,.06);vertical-align:top;}",
     ".hot-table tr:last-child td{border-bottom:0;}",
     ".hot-table textarea{overflow-y:hidden;resize:none;}",
-    ".hot-table input,.hot-table textarea,.hot-table select{width:100%;box-sizing:border-box;background:transparent;border:0;color:#e8eefc;font:400 14px/1.4 'Geist',system-ui,sans-serif;padding:12px 14px;outline:none;resize:vertical;}",
+    ".hot-table input,.hot-table textarea,.hot-table select{width:100%;box-sizing:border-box;background:transparent;border:0;color:#e8eefc;font:400 14px/1.4 'Geist',system-ui,sans-serif;padding:12px 14px;outline:none;resize:none;}",
     ".hot-table input:focus,.hot-table textarea:focus,.hot-table select:focus{background:rgba(61,220,151,.08);box-shadow:inset 0 0 0 1px rgba(61,220,151,.5);}",
     ".hot-table input::placeholder,.hot-table textarea::placeholder{color:#5c6b82;}",
     ".hot-table select{appearance:none;cursor:pointer;}",
