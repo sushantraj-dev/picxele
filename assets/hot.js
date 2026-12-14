@@ -416,9 +416,14 @@
       "data-id": r.id,
       "data-field": field,
       placeholder: label,
-      rows: multiline ? 2 : null,
+      rows: multiline ? 3 : null,
     });
     input.value = v;
+    if (multiline) {
+      var grow = function () { input.style.height = "auto"; input.style.height = Math.max(48, input.scrollHeight) + "px"; };
+      input.addEventListener("input", grow);
+      setTimeout(grow, 0);
+    }
     input.addEventListener("input", function () { saveField(r.id, field, input.value); });
     input.addEventListener("blur", function () { saveField(r.id, field, input.value); });
     td.appendChild(input);
