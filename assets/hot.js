@@ -17,6 +17,82 @@
     "Content-Type": "application/json",
   };
 
+  /* ---------- auth ----------
+   * The table is protected by row-level security: only the signed-in owner can
+   * read or write it. The publishable key in this file is public by design and
+   * grants nothing on its own.
+   */
+  var AUTH_URL = SUPABASE_URL + "/auth/v1";
+  var SESSION_KEY = "px.supabase.session";
+  var session = null;
+  var authError = "";
+
+  function loadSession() {
+    try {
+      var raw = localStorage.getItem(SESSION_KEY);
+      if (raw) session = JSON.parse(raw);
+    } catch (e) { session = null; }
+    if (session && !session.access_token) session = null;
+  }
+  function saveSession(s) {
+    session = s;
+    try { localStorage.setItem(SESSION_KEY, JSON.stringify(s)); } catch (e) {}
+  }
+  function clearSession() {
+    session = null;
+    try { localStorage.removeItem(SESSION_KEY); } catch (e) {}
+  }
+  function signedOut(msg) {
+    clearSession();
+    authError = msg || "";
+    rows = [];
+    render();
+  }
+  function authRequest(grant, body) {
+    return fetch(AUTH_URL + "/token?grant_type=" + grant, {
+      method: "POST",
+      headers: { apikey: SUPABASE_KEY, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      cache: "no-store",
+    }).then(function (r) {
+      return r.text().then(function (t) {
+        var data = {};
+        try { data = t ? JSON.parse(t) : {}; } catch (e) { data = {}; }
+        if (!r.ok) {
+          var m = data.error_description || data.msg || data.error || ("Sign-in failed (" + r.status + ")");
+          throw new Error(m);
+        }
+        return data;
+      });
+    });
+  }
+  function storeAuth(d) {
+    saveSession({
+      access_token: d.access_token,
+      refresh_token: d.refresh_token,
+      expires_at: Date.now() + ((d.expires_in || 3600) * 1000),
+      email: (d.user && d.user.email) || "",
+    });
+  }
+  function refreshSession() {
+    if (!session || !session.refresh_token) return Promise.resolve(false);
+    return authRequest("refresh_token", { refresh_token: session.refresh_token })
+      .then(function (d) { storeAuth(d); return true; })
+      .catch(function () { return false; });
+  }
+  function ensureFresh() {
+    if (!session) return Promise.resolve(false);
+    if (session.expires_at && session.expires_at - Date.now() > 60000) return Promise.resolve(true);
+    return refreshSession();
+  }
+  function signIn(email, password) {
+    return authRequest("password", { email: email, password: password }).then(function (d) {
+      storeAuth(d);
+      authError = "";
+      return true;
+    });
+  }
+
   var rows = [];
   var loading = true;
   var errorText = "";
@@ -63,6 +139,7 @@
     ".hot-menu{position:absolute;z-index:40;top:calc(100% - 4px);left:8px;min-width:190px;background:#0d151d;border:1px solid rgba(255,255,255,.16);border-radius:10px;box-shadow:0 12px 30px rgba(0,0,0,.55);padding:5px;}",
     ".hot-menu button{display:block;width:100%;text-align:left;appearance:none;background:transparent;border:0;color:#e8eefc;font:500 13px/1 'Geist',system-ui,sans-serif;padding:10px 11px;border-radius:7px;cursor:pointer;}",
     ".hot-menu button:hover{background:rgba(255,255,255,.1);}",
+    ".hot-signin{max-width:420px;margin:26px auto 0;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.1);border-radius:16px;padding:22px;}",
     ".hot-photo-cell{padding:8px 10px !important;}",
     ".hot-thumb{width:52px;height:52px;border-radius:9px;object-fit:cover;display:block;cursor:zoom-in;border:1px solid rgba(255,255,255,.14);background:#0d151d;}",
     ".hot-thumb-add{width:52px;height:52px;border-radius:9px;border:1px dashed rgba(255,255,255,.24);background:rgba(255,255,255,.04);color:#8b9bb4;font:400 20px/1 'Geist',sans-serif;cursor:pointer;}",
@@ -106,17 +183,27 @@
     return n;
   }
 
-  function api(path, opts) {
+  function api(path, opts, retried) {
     var o = opts || {};
     var headers = {};
     for (var k in HEADERS) headers[k] = HEADERS[k];
     if (o.headers) for (var j in o.headers) headers[j] = o.headers[j];
+    headers.Authorization = "Bearer " + (session && session.access_token ? session.access_token : SUPABASE_KEY);
     return fetch(TABLE + path, {
       method: o.method || "GET",
       headers: headers,
       body: o.body,
       cache: "no-store",
     }).then(function (r) {
+      if (r.status === 401 && session && !retried) {
+        return refreshSession().then(function (ok) {
+          if (!ok) {
+            signedOut("Your session expired. Sign in again.");
+            throw new Error("Signed out");
+          }
+          return api(path, opts, true);
+        });
+      }
       if (!r.ok) {
         return r.text().then(function (t) {
           throw new Error("Supabase " + r.status + ": " + t.slice(0, 200));
@@ -173,11 +260,23 @@
 
   /* ---------- data ---------- */
   function load() {
+    if (!session) {
+      loading = false;
+      render();
+      return Promise.resolve();
+    }
     loading = true;
     errorText = "";
     render();
-    return api("?select=*&order=created_at.desc")
+    return ensureFresh().then(function (ok) {
+      if (!ok) {
+        signedOut("Your session expired. Sign in again.");
+        return null;
+      }
+      return api("?select=*&order=created_at.desc");
+    })
       .then(function (data) {
+        if (data === null) return;
         rows = data || [];
         loading = false;
         render();
@@ -431,10 +530,55 @@
     return td;
   }
 
+  function signInPanel() {
+    var emailIn = el("input", { type: "email", placeholder: "you@example.com", autocomplete: "username" });
+    var pwIn = el("input", { type: "password", placeholder: "Password", autocomplete: "current-password" });
+    var err = el("p", { class: "hot-err", style: authError ? "" : "display:none", text: authError });
+    var btn = el("button", { type: "button", class: "hot-btn primary", text: "Sign in" });
+
+    function submit() {
+      var e = emailIn.value.trim();
+      var p = pwIn.value;
+      if (!e || !p) {
+        err.textContent = "Enter your email and password.";
+        err.style.display = "";
+        return;
+      }
+      btn.disabled = true;
+      btn.textContent = "Signing in\u2026";
+      signIn(e, p)
+        .then(function () {
+          btn.disabled = false;
+          btn.textContent = "Sign in";
+          load();
+        })
+        .catch(function (ex) {
+          btn.disabled = false;
+          btn.textContent = "Sign in";
+          err.textContent = /invalid/i.test(ex.message) ? "Email or password is wrong." : ex.message;
+          err.style.display = "";
+        });
+    }
+    btn.addEventListener("click", submit);
+    pwIn.addEventListener("keydown", function (ev) { if (ev.key === "Enter") submit(); });
+    emailIn.addEventListener("keydown", function (ev) { if (ev.key === "Enter") pwIn.focus(); });
+
+    return el("div", { class: "hot-signin" }, [
+      el("h1", { class: "hot-title", text: "Hot leads" }),
+      el("p", { class: "hot-sub", text: "Your lead tracker is private. Sign in once on this device and it stays signed in." }),
+      el("div", { class: "hot-field" }, [el("label", { text: "Email" }), emailIn]),
+      el("div", { class: "hot-field" }, [el("label", { text: "Password" }), pwIn]),
+      err,
+      el("div", { class: "hot-modal-foot", style: "justify-content:flex-start" }, [btn]),
+      el("p", { class: "hot-note", style: "margin-top:14px", text: "The Leads tab is public and needs no sign-in." }),
+    ]);
+  }
+
   function render() {
     var root = document.getElementById("hot-root");
     if (!root) return;
     root.innerHTML = "";
+    if (!session) { root.appendChild(signInPanel()); return; }
 
     var c = counts();
     var head = el("div", { class: "hot-head" }, [
@@ -445,6 +589,7 @@
       el("div", { style: "display:flex;gap:8px;flex-wrap:wrap" }, [
         el("button", { class: "hot-btn", id: "hot-copy", onclick: copyText, text: "Copy as text" }),
         el("button", { class: "hot-btn", onclick: load, text: "Refresh" }),
+        el("button", { class: "hot-btn", onclick: function () { signedOut(""); }, text: "Sign out" }),
         el("button", { class: "hot-btn primary", onclick: openForm, text: "New lead" }),
       ]),
     ]);
@@ -570,6 +715,7 @@
     style.textContent = CSS;
     document.head.appendChild(style);
     buildTabs();
+    loadSession();
     load();
   }
 
